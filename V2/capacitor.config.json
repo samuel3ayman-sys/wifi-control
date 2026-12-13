@@ -1,0 +1,3 @@
+{"appId":"com.routercontrol.app","appName":"Router Control","webDir":"www",
+"server":{"cleartext":true,"androidScheme":"https"},
+"plugins":{"CapacitorHttp":{"enabled":true}}}

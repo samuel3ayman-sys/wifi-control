@@ -1,104 +1,252 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Router Control</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-:root{--bg:#eef4f3;--s:#fff;--t:#1f3338;--m:#5f7b80;--l:#d5e3e1;--a:#2f8f8a;--bad:#c4585c}
-@media(prefers-color-scheme:dark){:root{--bg:#14262a;--s:#1d3438;--t:#e6f1ef;--m:#9bb6b4;--l:#2c484c;--a:#5cc2bb}}
+:root{--bg:#eef4f3;--s:#fff;--t:#1f3338;--m:#5f7b80;--l:#d5e3e1;--a:#1f6e68;--bad:#c4585c;--ok:#2f8f4e}
+@media(prefers-color-scheme:dark){:root{--bg:#10201f;--s:#1a2f2d;--t:#e6f1ef;--m:#9bb6b4;--l:#2c4845;--a:#4fb3a9;--bad:#e4787b;--ok:#6fcf8e}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-main{max-width:520px;margin:0 auto;padding:16px}h1{font-size:22px;margin:8px 0 14px}
+main{max-width:520px;margin:0 auto;padding:16px 16px 40px}h1{font-size:21px;margin:8px 0 14px}
 .c{background:var(--s);border:1px solid var(--l);border-radius:14px;padding:14px;margin-bottom:10px}
 label{display:block;font-size:13px;color:var(--m);margin:10px 0 4px}
-input{width:100%;padding:11px;border:1px solid var(--l);border-radius:10px;background:var(--bg);color:var(--t);font-size:16px}
-button{background:var(--a);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-size:15px;margin:10px 8px 0 0}
-button.g{background:none;color:var(--a);border:1px solid var(--a)}.m{color:var(--m);font-size:13px}.e{color:var(--bad);margin-top:10px}
-.t{display:flex;gap:8px;margin-bottom:12px}.t button{flex:1;margin:0}.r{display:flex;justify-content:space-between;gap:8px}
-.b{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--l);color:var(--m);white-space:nowrap}.b.on{border-color:var(--a);color:var(--a)}
+input,select{width:100%;padding:11px;border:1px solid var(--l);border-radius:10px;background:var(--bg);color:var(--t);font-size:16px}
+button{background:var(--a);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-size:15px;margin:10px 8px 0 0;cursor:pointer}
+button.g{background:none;color:var(--a);border:1px solid var(--a)}
+button.bad{background:var(--bad)}
+button:disabled{opacity:.5}
+.m{color:var(--m);font-size:13px;line-height:1.5}
+.msg{border-left:3px solid var(--a);padding-left:10px}
+.msg.bad{border-color:var(--bad)}
+.t{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.t button{flex:1;margin:0;min-width:70px;font-size:13px;padding:9px 6px}
+.r{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.b{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--l);color:var(--m);white-space:nowrap}
+.b.on{border-color:var(--a);color:var(--a)}.b.warn{border-color:var(--bad);color:var(--bad)}
+.sw{display:flex;align-items:center;gap:8px;margin:10px 0}
+.sw input{width:auto}
+.speedrow{display:flex;gap:8px;margin-top:8px}
+.speedrow button{flex:1;margin:0}
+.speedrow button.cur{background:var(--ok)}
+pre{white-space:pre-wrap;word-break:break-word;font-size:11px;background:var(--bg);border:1px solid var(--l);border-radius:8px;padding:8px;max-height:260px;overflow:auto}
+h2{font-size:15px;margin:0 0 8px}
+.toggle{text-align:right}
 </style></head><body><main><h1>Router Control</h1><div id="v"></div></main>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const un=s=>s.replace(/\\x([0-9a-f]{2})/gi,(_,h)=>String.fromCharCode(parseInt(h,16)));
 const vals=t=>{const o={};for(const m of t.matchAll(/Transfer_meaning\('([^']+)','([^']*)'\)/g))o[m[1]]=un(m[2]);return o};
-const MODE={b:'802.11b only (slowest)',g:'802.11g only','b,g':'b + g',n:'802.11n only','g,n':'g + n','b,g,n':'b + g + n (fastest)'};
+const arr=(h,n)=>{const m=h.match(new RegExp('var '+n+' = new Array\\(([^)]*)\\)'));return m?[...m[1].matchAll(/"([^"]+)"/g)].map(x=>x[1]):[]};
+const MODE={b:'Low (802.11b)',g:'802.11g',n:'802.11n','b,g':'Medium (b + g)','g,n':'g + n','b,g,n':'High (b + g + n)'};
 const SEC={WPA:'WPA-PSK',11:'WPA2-PSK',WPAand11i:'WPA/WPA2-PSK',Basic:'Open / WEP'};
-let base='',jar={},S={tab:'dev',show:false,err:''};
-const cookies=h=>{for(const k in h||{})if(k.toLowerCase()==='set-cookie')String(h[k]).split(/,\s*(?=[^;,=\s]+=)/).forEach(c=>{const p=c.split(';')[0],i=p.indexOf('=');if(i>0)jar[p.slice(0,i).trim()]=p.slice(i+1).trim()})};
-async function req(path,o={}){const H=window.Capacitor?.Plugins?.CapacitorHttp;if(!H)throw Error('This works only inside the Android app.');
- let url=base+path,method=o.method||'GET',data=o.data;
- for(let i=0;i<6;i++){const h={Referer:base+'/'};const ck=Object.entries(jar).map(([k,v])=>k+'='+v).join('; ');if(ck)h.Cookie=ck;if(data)h['Content-Type']='application/x-www-form-urlencoded';
-  const r=await H.request({url,method,headers:h,data,disableRedirects:true,responseType:'text',connectTimeout:15000,readTimeout:20000});cookies(r.headers);
-  const loc=r.headers&&(r.headers.Location||r.headers.location);if(r.status>=300&&r.status<400&&loc){url=new URL(loc,url).href;method='GET';data=undefined;continue}
-  return r}throw Error('Too many redirects')}
-const page=async n=>{const t=(await req('/template.gch?pid=1002&nextpage='+n)).data||'';if(t.includes('login_timeout'))throw Error('Session ended. Sign in again.');return t};
-async function login(ip,u,p){base='http://'+ip;jar={};const h=(await req('/')).data||'';
+const LEVELS=[['b','Low'],['b,g','Medium'],['b,g,n','High']];
+
+let base='';
+let S={booted:false,in:false,tab:'dev',show:false,msg:'',msgBad:false,err:'',remember:false,diag:[]};
+
+function loadDiag(){try{S.diag=JSON.parse(localStorage.diagLog||'[]')}catch(e){S.diag=[]}}
+function logDiag(entry){S.diag.unshift(Object.assign({t:new Date().toLocaleTimeString()},entry));S.diag=S.diag.slice(0,40);try{localStorage.diagLog=JSON.stringify(S.diag)}catch(e){}}
+
+function plugin(){const p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.RouterHttp;if(!p)throw Error('This only works inside the Android app, not a browser preview.');return p}
+async function raw(path,o){o=o||{};
+ const P=plugin();const url=base+path;
+ const r=await P.request({url:url,method:o.method||'GET',data:o.data,headers:o.headers});
+ if(r.error){logDiag({path:path,method:o.method||'GET',status:0,note:r.error,ok:false});throw Error('Could not reach the router: '+r.error)}
+ logDiag({path:path,method:o.method||'GET',status:r.status,note:(r.body||'').slice(0,160).replace(/\s+/g,' '),ok:r.status>=200&&r.status<400});
+ return r}
+const page=async n=>{const r=await raw('/template.gch?pid=1002&nextpage='+n);
+ if(r.status===404){const r2=await raw('/getpage.gch?pid=1002&nextpage='+n);if(r2.body.includes('login_timeout'))throw Error('SESSION_ENDED');return r2.body}
+ if(r.body.includes('login_timeout'))throw Error('SESSION_ENDED');return r.body};
+
+async function tokenFromLoginPage(){const h=(await raw('/')).body||'';
  if(!h.includes('Frm_Username'))throw Error('That address did not show the router login page.');
  const m=h.match(/Frm_Logintoken"\)\.value\s*=\s*"([^"]*)"/)||h.match(/name="Frm_Logintoken"[^>]*value="([^"]*)"/);
- await req('/',{method:'POST',data:{frashnum:'',action:'login',Frm_Logintoken:m?m[1]:'1',Username:u,Password:p}});
- await req('/start.ghtml');await req('/top.gch');const t=await page('status_dev_info_t.gch').catch(()=>'');
- if(t.length<3000||t.includes('id="Frm_Username"'))throw Error('Login failed. Check the username and password. The router locks for a minute after 3 wrong tries.')}
+ return m?m[1]:'1'}
+async function doLogin(user,pw){
+ const tok=await tokenFromLoginPage();
+ await raw('/',{method:'POST',data:{frashnum:'',action:'login',Frm_Logintoken:tok,Username:user,Password:pw}});
+ await raw('/start.ghtml');await raw('/top.gch');
+ const t=await page('status_dev_info_t.gch').catch(function(){return ''});
+ if(t.length<3000||t.includes('id="Frm_Username"'))throw Error('Login failed. Check the username and password. The router locks sign-in for a minute after 3 wrong tries.');
+}
+async function sessionStillValid(){try{const t=await page('status_dev_info_t.gch');return t.length>3000}catch(e){return false}}
+
 function parseDevices(dhcp,assoc){const d=vals(dhcp),a=vals(assoc),w=new Set(),l=[];
  for(let i=0;a['ADMACAddress'+i]!==undefined;i++)w.add(a['ADMACAddress'+i].toLowerCase());
- for(let i=0;d['MACAddr'+i]!==undefined;i++){const mac=d['MACAddr'+i];l.push({name:d['HostName'+i]||'',ip:d['IPAddr'+i]||'',mac,wifi:w.has(mac.toLowerCase())})}
- for(let i=0;a['ADMACAddress'+i]!==undefined;i++){const mac=a['ADMACAddress'+i];if(!l.some(x=>x.mac.toLowerCase()===mac.toLowerCase()))l.push({name:a['DeviceName'+i]||'',ip:a['ADIPAddress'+i]||'',mac,wifi:true})}
- return l.sort((x,y)=>y.wifi-x.wifi)}
-function parseWifi(ess,sec){const e=vals(ess),s=vals(sec);return{name:e.ESSID||'',hidden:e.ESSIDHideEnable==='1',mode:e.Standard||'',channel:e.ChannelInUsed||e.Channel||'',max:e.MaxUserNum||'',sec:SEC[s.BeaconType]||s.BeaconType||'',pass:s.KeyPassphrase||''}}
-async function loadAll(){const dh=await page('net_dhcp_dynamic_t.gch'),as=await page('net_wlan_assoc_t.gch'),es=await page('net_wlan_essid_t.gch'),sc=await page('net_wlan_secrity_t.gch');
- S.rules=(await rules()).r;S.dev=parseDevices(dh,as);S.wifi=parseWifi(es,sc);keep(S.wifi)}
-function keep(w){try{const h=JSON.parse(localStorage.wifiHist||'[]'),L=h[0];if(w.name&&(!L||L.name!==w.name||L.pass!==w.pass)){h.unshift({t:new Date().toLocaleString(),name:w.name,pass:w.pass});localStorage.wifiHist=JSON.stringify(h.slice(0,10))}}catch(e){}}
-const arr=(h,n)=>{const m=h.match(new RegExp('var '+n+' = new Array\\(([^)]*)\\)'));return m?[...m[1].matchAll(/"([^"]+)"/g)].map(x=>x[1]):[]};
-async function send(pg,fn){const h=await page(pg),v=vals(h),f={};
- [...h.matchAll(/<INPUT type='hidden' name=(\w+)/gi)].forEach(m=>f[m[1]]=v[m[1]]??'');
- fn(f,v,(...a)=>a.flat().forEach(n=>{if(n in f)f[n]='NULL'}),h);
- f._SESSION_TOKEN=(h.match(/var session_token = "([^"]*)"/)||[])[1]||'';if(!f._SESSION_TOKEN)throw Error('The router page had no session token.');
- const t=(await req('/getpage.gch?pid=1002&nextpage='+pg,{method:'POST',data:f})).data||'';if(t.includes('login_timeout'))throw Error('Session ended. Sign in again.');
- const r=vals(t);if(r.IF_ERRORSTR&&r.IF_ERRORSTR!=='SUCC')throw Error('Router refused: '+(r.IF_ERRORPARAM||r.IF_ERRORSTR));return t}
+ for(let i=0;d['MACAddr'+i]!==undefined;i++){const mac=d['MACAddr'+i];l.push({name:d['HostName'+i]||'',ip:d['IPAddr'+i]||'',mac:mac,wifi:w.has(mac.toLowerCase())})}
+ for(let i=0;a['ADMACAddress'+i]!==undefined;i++){const mac=a['ADMACAddress'+i];if(!l.some(function(x){return x.mac.toLowerCase()===mac.toLowerCase()}))l.push({name:a['DeviceName'+i]||'',ip:a['ADIPAddress'+i]||'',mac:mac,wifi:true})}
+ return l.sort(function(x,y){return y.wifi-x.wifi})}
+function parseWifi(ess,sec){const e=vals(ess),s=vals(sec);return{name:e.ESSID||'',hidden:e.ESSIDHideEnable==='1',mode:e.Standard||'',channel:e.ChannelInUsed||e.Channel||'',sec:SEC[s.BeaconType]||s.BeaconType||'',pass:s.KeyPassphrase||''}}
+async function rules(){const v=vals(await page('sec_macfilter_conf_t.gch')),r=[];for(let i=0;v['SrcMacAddr'+i]!==undefined;i++)r.push({i:i,mac:v['SrcMacAddr'+i].toLowerCase(),on:v['Enable'+i]==='1'});return{r:r,on:v.MacFilterEnable==='1',target:v.MacFilterTarget}}
+function keepWifiHist(w){try{const h=JSON.parse(localStorage.wifiHist||'[]'),L=h[0];if(w.name&&(!L||L.name!==w.name||L.pass!==w.pass)){h.unshift({t:new Date().toLocaleString(),name:w.name,pass:w.pass});localStorage.wifiHist=JSON.stringify(h.slice(0,10))}}catch(e){}}
+
+async function loadAll(){
+ const dh=await page('net_dhcp_dynamic_t.gch'),as=await page('net_wlan_assoc_t.gch'),
+       es=await page('net_wlan_essid_t.gch'),sc=await page('net_wlan_secrity_t.gch');
+ S.rulesInfo=await rules();S.dev=parseDevices(dh,as);S.wifi=parseWifi(es,sc);keepWifiHist(S.wifi)}
+
+async function send(pg,fn){
+ const h=await page(pg),v=vals(h),f={};
+ Array.from(h.matchAll(/<INPUT type='hidden' name=(\w+)/gi)).forEach(function(m){f[m[1]]=v[m[1]]!==undefined?v[m[1]]:''});
+ fn(f,v,function(){const args=Array.prototype.slice.call(arguments);args.flat().forEach(function(n){if(n in f)f[n]='NULL'})},h);
+ const tok=(h.match(/var session_token = "([^"]*)"/)||[])[1]||'';
+ if(!tok)throw Error('The router page had no session token, so nothing was sent.');
+ f._SESSION_TOKEN=tok;
+ const t=(await raw('/getpage.gch?pid=1002&nextpage='+pg,{method:'POST',data:f})).body||'';
+ if(t.includes('login_timeout'))throw Error('SESSION_ENDED');
+ const r=vals(t);
+ if(r.IF_ERRORSTR&&r.IF_ERRORSTR!=='SUCC')throw Error('The router refused this change: '+(r.IF_ERRORPARAM||r.IF_ERRORSTR));
+ return t}
+
 const MF='sec_macfilter_conf_t.gch',VIEW='IGD.LD1.WLAN1',APPLY={IF_ACTION:'apply',IF_CONFIGTAG:'Y'};
-async function rules(){const v=vals(await page(MF)),r=[];for(let i=0;v['SrcMacAddr'+i]!==undefined;i++)r.push({i,mac:v['SrcMacAddr'+i].toLowerCase(),on:v['Enable'+i]==='1'});return{r,on:v.MacFilterEnable==='1',target:v.MacFilterTarget}}
-async function setBlock(mac,block){mac=mac.toLowerCase();let s=await rules();if(s.target!=='Discard')throw Error('Your MAC filter is in allow-only mode, so I will not change it.');
- const ex=s.r.find(x=>x.mac===mac);
- if(block){if(!ex)await send(MF,(f,v,nul,h)=>{nul(arr(h,'MAC_PARA'),arr(h,'URL_BASIC_PARA'));Object.assign(f,{Enable:'1',Type:'Bridge+Route',Protocol:'ALL',SrcMacAddr:mac,DstMacAddr:'00:00:00:00:00:00',IF_ACTION:'new',IF_INDEX:'-1'})});
-  if(!s.on)await send(MF,(f)=>Object.assign(f,{MacFilterEnable:'1',IF_ACTION:'basic_apply'}))}
- else if(ex)await send(MF,(f)=>Object.assign(f,{IF_ACTION:'delete',IF_INDEX:String(ex.i)}));
- s=await rules();if(block?!(s.on&&s.r.some(x=>x.mac===mac&&x.on)):s.r.some(x=>x.mac===mac))throw Error('The router did not keep the change.');S.rules=s.r}
-const setName=(n,hide)=>send('net_wlan_essid_t.gch',(f,v,nul,h)=>{nul(arr(h,'CONFIG_PARA'));Object.assign(f,APPLY,{Enable:'1',ESSID:n,ESSIDHideEnable:hide?'1':'0',VapIsolationEnable:v.VapIsolationEnable||'0',MaxUserNum:v.MaxUserNum||'9',Priority:v.Priority||'0',IF_VIEWID:VIEW})});
-const setPass=p=>send('net_wlan_secrity_t.gch',(f,v,nul,h)=>{nul(arr(h,'CONFIG_PARA'),arr(h,'PSK_PARA'));const b=v.BeaconType,e=v.WPAEncryptType,o={KeyPassphrase:p,WPAGroupRekey:v.WPAGroupRekey||'600',IF_PSKTAG:'Y',IF_WEPKEYTAG:'N',IF_VIEWID:VIEW,BeaconType:b};
+async function setBlock(mac,block){
+ mac=mac.toLowerCase();let s=await rules();
+ if(s.target!=='Discard')throw Error('Your MAC filter is set to allow-only mode. I will not change that mode for you; please check it by hand first.');
+ const ex=s.r.find(function(x){return x.mac===mac});
+ if(block){
+  if(!ex)await send(MF,function(f,v,nul,h){nul(arr(h,'MAC_PARA'),arr(h,'URL_BASIC_PARA'));Object.assign(f,{Enable:'1',Type:'Bridge+Route',Protocol:'ALL',SrcMacAddr:mac,DstMacAddr:'00:00:00:00:00:00',IF_ACTION:'new',IF_INDEX:'-1'})});
+  if(!s.on)await send(MF,function(f){Object.assign(f,{MacFilterEnable:'1',IF_ACTION:'basic_apply'})});
+ }else if(ex){
+  await send(MF,function(f){Object.assign(f,{IF_ACTION:'delete',IF_INDEX:String(ex.i)})});
+ }
+ s=await rules();
+ const kept=block?(s.on&&s.r.some(function(x){return x.mac===mac&&x.on})):!s.r.some(function(x){return x.mac===mac});
+ if(!kept)throw Error('Sent the change, but the router still shows the old state when read back. Open the MAC Filter page by hand to check it.');
+ S.rulesInfo=s}
+
+const setName=function(n,hide){return send('net_wlan_essid_t.gch',function(f,v,nul,h){nul(arr(h,'CONFIG_PARA'));Object.assign(f,APPLY,{Enable:'1',ESSID:n,ESSIDHideEnable:hide?'1':'0',VapIsolationEnable:v.VapIsolationEnable||'0',MaxUserNum:v.MaxUserNum||'9',Priority:v.Priority||'0',IF_VIEWID:VIEW})})};
+const setPass=function(p){return send('net_wlan_secrity_t.gch',function(f,v,nul,h){nul(arr(h,'CONFIG_PARA'),arr(h,'PSK_PARA'));const b=v.BeaconType,e=v.WPAEncryptType,o={KeyPassphrase:p,WPAGroupRekey:v.WPAGroupRekey||'600',IF_PSKTAG:'Y',IF_WEPKEYTAG:'N',IF_VIEWID:VIEW,BeaconType:b};
  if(b==='WPAand11i')Object.assign(o,{WPAAuthMode:'PSKAuthentication','11iAuthMode':'PSKAuthentication',WPAEncryptType:e,'11iEncryptType':e});
  else if(b==='11i')Object.assign(o,{'11iAuthMode':'PSKAuthentication','11iEncryptType':v['11iEncryptType']});
- else if(b==='WPA')Object.assign(o,{WPAAuthMode:'PSKAuthentication',WPAEncryptType:e});else throw Error('Your Wi-Fi security mode is not a password mode, so I will not change it.');
- Object.assign(f,APPLY,o)});
+ else if(b==='WPA')Object.assign(o,{WPAAuthMode:'PSKAuthentication',WPAEncryptType:e});
+ else throw Error('Your Wi-Fi security mode is not a password mode, so I will not change it.');
+ Object.assign(f,APPLY,o)})};
 const R12='1,2,5.5,11',R54=R12+',6,9,12,18,24,36,48,54',RATES={b:['1,2','1,2,5.5,11',0],'b,g':[R12,R54,0],'b,g,n':[R12,R54,1]};
-const setMode=m=>send('net_11n_conf_t.gch',(f,v,nul,h)=>{nul(arr(h,'CONFIG_PARA'));const[bs,op,n]=RATES[m],auto=v.AutoChannelEnabled==='1'||!v.Channel||v.Channel==='0';
+const setMode=function(m){return send('net_11n_conf_t.gch',function(f,v,nul,h){nul(arr(h,'CONFIG_PARA'));const rr=RATES[m],bs=rr[0],op=rr[1],n=rr[2],auto=v.AutoChannelEnabled==='1'||!v.Channel||v.Channel==='0';
  const o={TimerEnable:'0',RadioStatus:'1',SSIDIsolationEnable:v.SSIDIsolationEnable||'0',BasicDataRates:bs,OpDataRates:op,'11nMode':String(n),CountryCode:v.CountryCode,BeaconInterval:v.BeaconInterval,TxPower:v.TxPower,QosType:v.QosType||'Disabled',RtsCts:v.RtsCts,DTIM:v.DTIM,Fragment:v.Fragment,Tx2Path:v.Tx2Path||'0'};
  if(n){o.GreenField='0';o.BandWidth=v.BandWidth;o.SGIEnabled=v.SGIEnabled||'0';if(v.BandWidth!=='20Mhz'&&!auto)o.SideBand=v.SideBand}
- if(auto)o.AutoChannelEnabled='1';else{o.Channel=v.Channel;o.AutoChannelEnabled='0'}Object.assign(f,APPLY,o)});
-const LV={'b':'Slow (802.11b)','b,g':'Medium (b + g)','b,g,n':'Full speed (b + g + n)'},hist=()=>{try{return JSON.parse(localStorage.wifiHist||'[]')}catch(e){return[]}};
-const A={tab:e=>{S.tab=e.dataset.k;S.msg=''},show:()=>{S.show=!S.show},
- async blk(e){const on=e.dataset.on=='1',mac=e.dataset.mac;if(!confirm((on?'Unblock ':'Block ')+mac+'?\n\nThe router MAC filter will '+(on?'stop dropping':'drop')+' this device\'s traffic.'))return;
-  S.busy='Updating the MAC filter…';view();try{await setBlock(mac,!on);S.msg=on?'Unblocked.':'Blocked.'}catch(x){S.msg='Not changed: '+x.message}S.busy=''},
- async cp(e){try{await navigator.clipboard.writeText(e.dataset.p);S.msg='Password copied.'}catch(x){S.msg='Copy failed.'}},
- async rf(){try{await loadAll();S.msg='Refreshed.'}catch(x){S.in=0;S.err=x.message}},
- async so(){try{await req('/',{method:'POST',data:{logout:'1'}})}catch(x){}S={tab:'dev'}},
- async apply(){const w=S.wifi,n=$('#nn').value.trim(),p=$('#np').value,hid=$('#nh').checked,m=$('#nm').value,dn=(n&&n!==w.name)||hid!==w.hidden,dp=!!p,dm=m&&m!==w.mode;
-  if(!dn&&!dp&&!dm){S.msg='Nothing to change.';return}
-  if(n&&(n.length>32||/[^\x20-\x7e]/.test(n))){S.msg='Name must be 1 to 32 English characters.';return}
-  if(dp&&(p.length<8||p.length>63||/[^\x20-\x7e]/.test(p))){S.msg='Password must be 8 to 63 English characters.';return}
-  const nm=n||w.name;if(!confirm('Apply these changes?\n\n'+(dn?'Name: '+nm+'\nName hidden: '+(hid?'Yes':'No')+'\n':'')+(dp?'New password: '+p+'\n':'')+(dm?'Speed: '+LV[m]+'\n':'')+'\nYour phone will disconnect from the Wi-Fi. Reconnect with these details, then tap Refresh.'))return;
-  keep({name:nm,pass:dp?p:w.pass});S.busy='Applying…';view();
-  try{if(dm)await setMode(m);if(dn)await setName(nm,hid);if(dp)await setPass(p);S.msg='Sent to the router. If your phone lost Wi-Fi, reconnect with the new details, then tap Refresh.'}
-  catch(x){S.msg='Stopped: '+x.message+' Reconnect to Wi-Fi if needed, then tap Refresh to see what was applied.'}S.busy=''}};
-function view(){const v=$('#v');if(!S.in){const a=localStorage.addr||'192.168.1.1',u=localStorage.usr||'';
- v.innerHTML=`<div class=c><label>Router address</label><input id=ip value="${esc(a)}"><label>Username</label><input id=us value="${esc(u)}" autocapitalize=off><label>Password</label><input id=pw type=password><button id=go>Sign in</button><div class=m style="margin-top:10px">Your router password is not saved. The phone must be on the router's Wi-Fi.</div><div class=e>${esc(S.err)}</div></div>`;
- $('#go').onclick=async()=>{const ip=$('#ip').value.trim(),us=$('#us').value.trim(),pw=$('#pw').value;S.err='';$('#go').textContent='Signing in…';
-  try{await login(ip,us,pw);localStorage.addr=ip;localStorage.usr=us;await loadAll();S.in=1}catch(e){S.err=e.message||String(e)}view()};return}
- const w=S.wifi,h=hist(),pw=p=>S.show?esc(p):'••••••••';
- let b=`<div class=t>${[['dev','Devices'],['wifi','Wi-Fi'],['sv','Saved']].map(([k,n])=>`<button class="${S.tab==k?'':'g'}" data-act=tab data-k=${k}>${n}</button>`).join('')}</div>`;
- if(S.busy)b+=`<div class=c>${esc(S.busy)}</div>`;if(S.msg)b+=`<div class=c>${esc(S.msg)}</div>`;
- if(S.tab=='dev'){const bl=new Set(S.rules.filter(x=>x.on).map(x=>x.mac)),kn=new Set(S.dev.map(d=>d.mac.toLowerCase()));
-  b+=S.dev.map(d=>{const k=bl.has(d.mac.toLowerCase());return`<div class=c><div class=r><b>${esc(d.name||'Unknown device')}</b><span class="b ${d.wifi?'on':''}">${d.wifi?'On Wi-Fi':'Offline / wired'}</span></div><div class=m>${esc(d.ip)} · ${esc(d.mac)}</div><button class="${k?'':'g'}" data-act=blk data-on=${k?1:0} data-mac="${esc(d.mac)}">${k?'Unblock':'Block'}</button></div>`}).join('');
-  b+=S.rules.filter(x=>x.on&&!kn.has(x.mac)).map(x=>`<div class=c><div class=r><span>${esc(x.mac)}</span><span class=b>Blocked</span></div><button data-act=blk data-on=1 data-mac="${esc(x.mac)}">Unblock</button></div>`).join('');
-  b+=`<div class=m>Per-device speed limits and usage limits are not available on this router: it has no page for them.</div>`}
- else if(S.tab=='wifi')b+=`<div class=c><div class=r><span>Name</span><b>${esc(w.name)}</b></div><div class=r><span>Name hidden</span><b>${w.hidden?'Yes':'No'}</b></div><div class=r><span>Speed</span><b>${esc(LV[w.mode]||w.mode)}</b></div><div class=r><span>Security</span><b>${esc(w.sec)}</b></div><div class=r><span>Password</span><b>${pw(w.pass)}</b></div><button data-act=show>${S.show?'Hide':'Reveal'}</button><button class=g data-act=cp data-p="${esc(w.pass)}">Copy password</button></div>
-  <div class=c><b>Change</b><label>New name</label><input id=nn value="${esc(w.name)}"><label>New password (leave empty to keep)</label><input id=np><label><input id=nh type=checkbox ${w.hidden?'checked':''} style="width:auto"> Hide the Wi-Fi name</label><label>Speed</label><select id=nm style="width:100%;padding:11px"><option value="">Keep current</option>${Object.entries(LV).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><button data-act=apply>Review and apply</button></div>`;
- else b+=`<div class=c><b>Saved on this phone</b>${h.length?h.map(x=>`<div class=r style="margin-top:10px"><div><div>${esc(x.name)}</div><div class=m>${esc(x.t)} · ${pw(x.pass)}</div></div><button class=g data-act=cp data-p="${esc(x.pass)}">Copy</button></div>`).join(''):'<div class=m>Nothing yet.</div>'}<button data-act=show>${S.show?'Hide':'Reveal'} passwords</button></div>`;
- b+=`<button class=g data-act=rf>Refresh</button><button class=g data-act=so>Sign out</button>`;v.innerHTML=b;
- v.onclick=async e=>{const a=e.target.dataset&&e.target.dataset.act;if(!a||!A[a])return;await A[a](e.target);view()}}
-view();
+ if(auto)o.AutoChannelEnabled='1';else{o.Channel=v.Channel;o.AutoChannelEnabled='0'}
+ Object.assign(f,APPLY,o)})};
+
+async function boot(){
+ loadDiag();
+ base='http://'+(localStorage.addr||'192.168.1.1');
+ S.remember=localStorage.remember==='1';
+ try{
+  if(!(await sessionStillValid()))throw 0;
+  await loadAll();S.in=1;
+ }catch(e){
+  if(S.remember){
+   try{const c=await plugin().loadCredentials({url:base});
+    if(c.hasCredentials){await doLogin(c.username,c.password);await loadAll();S.in=1;localStorage.usr=c.username}
+   }catch(e2){S.err='Your saved sign-in no longer works. Please sign in again.'}
+  }
+ }
+ S.booted=true;view()}
+
+function humanErr(x){const m=(x&&x.message)||String(x);return m==='SESSION_ENDED'?'Your session ended. Tap Refresh to sign in again.':m}
+
+const A={
+ tab:function(e){S.tab=e.dataset.k;S.msg=''},
+ show:function(){S.show=!S.show},
+ signin:async function(){const ip=$('#ip').value.trim(),us=$('#us').value.trim(),pw=$('#pw').value,rem=$('#rem').checked;
+  S.err='';$('#go').textContent='Signing in…';$('#go').disabled=true;
+  base='http://'+ip;
+  try{await doLogin(us,pw);localStorage.addr=ip;localStorage.usr=us;
+   localStorage.remember=rem?'1':'0';S.remember=rem;
+   if(rem){await plugin().saveCredentials({url:base,username:us,password:pw})}else{await plugin().clearCredentials({url:base}).catch(function(){})}
+   await loadAll();S.in=1}
+  catch(e){S.err=e.message||String(e)}},
+ blk:async function(e){const on=e.dataset.on=='1',mac=e.dataset.mac;
+  if(!confirm((on?'Unblock ':'Block ')+mac+'?\n\nThe router\'s MAC filter will '+(on?'stop dropping':'start dropping')+' this device\'s traffic.'))return;
+  S.busy='Updating the MAC filter…';view();
+  try{await setBlock(mac,!on);S.msg=on?'Unblocked.':'Blocked.';S.msgBad=false}
+  catch(x){S.msg=humanErr(x);S.msgBad=true}
+  S.busy=''},
+ speed:async function(e){const m=e.dataset.m;if(!confirm('Set the router\'s overall Wi-Fi speed to '+e.textContent+'?\n\nEvery device on this Wi-Fi will be affected, and your phone may disconnect briefly.'))return;
+  S.busy='Changing Wi-Fi speed…';view();
+  try{await setMode(m);S.msg='Speed changed. If your phone lost Wi-Fi, reconnect, then tap Refresh.';S.msgBad=false}
+  catch(x){S.msg=humanErr(x);S.msgBad=true}
+  S.busy=''},
+ cp:async function(e){try{await navigator.clipboard.writeText(e.dataset.p);S.msg='Copied.';S.msgBad=false}catch(x){S.msg='Copy failed.';S.msgBad=true}},
+ rf:async function(){S.busy='Refreshing…';view();try{await loadAll();S.msg='Refreshed.';S.msgBad=false}catch(x){S.in=0;S.err=humanErr(x)}S.busy=''},
+ so:async function(){try{await raw('/',{method:'POST',data:{logout:'1'}})}catch(x){}
+  try{await plugin().clearSession({url:base})}catch(x){}
+  S={booted:true,in:false,tab:'dev',show:false,msg:'',remember:S.remember,diag:S.diag}},
+ apply:async function(){const w=S.wifi,n=$('#nn').value.trim(),p=$('#np').value,hid=$('#nh').checked;
+  const dn=(n&&n!==w.name)||hid!==w.hidden,dp=!!p;
+  if(!dn&&!dp){S.msg='Nothing to change.';S.msgBad=true;return}
+  if(n&&(n.length>32||/[^\x20-\x7e]/.test(n))){S.msg='Name must be 1 to 32 English characters.';S.msgBad=true;return}
+  if(dp&&(p.length<8||p.length>63||/[^\x20-\x7e]/.test(p))){S.msg='Password must be 8 to 63 English characters.';S.msgBad=true;return}
+  const nm=n||w.name;
+  if(!confirm('Apply these changes?\n\n'+(dn?('Name: '+nm+'\nName hidden: '+(hid?'Yes':'No')+'\n'):'')+(dp?('New password: '+p+'\n'):'')+'\nYour phone will disconnect from the Wi-Fi. Reconnect with these details, then tap Refresh.'))return;
+  keepWifiHist({name:nm,pass:dp?p:w.pass});S.busy='Applying…';view();
+  try{if(dn)await setName(nm,hid);if(dp)await setPass(p);S.msg='Sent to the router. Reconnect to the new Wi-Fi if needed, then tap Refresh.';S.msgBad=false}
+  catch(x){S.msg='Stopped: '+humanErr(x)+' Reconnect to Wi-Fi if needed, then tap Refresh to see what was applied.';S.msgBad=true}
+  S.busy=''},
+ forget:async function(){if(!confirm('Forget this router? This removes the saved session and sign-in from this phone.'))return;
+  try{await plugin().clearCredentials({url:base})}catch(x){}
+  try{await plugin().clearSession({url:base})}catch(x){}
+  localStorage.remember='0';S={booted:true,in:false,tab:'dev',show:false,diag:S.diag}},
+ copylog:function(){try{navigator.clipboard.writeText(JSON.stringify(S.diag,null,2));S.msg='Log copied. You can paste it to me.';S.msgBad=false}catch(x){}},
+ clearlog:function(){S.diag=[];localStorage.diagLog='[]'}
+};
+
+function view(){const v=$('#v');
+ if(!S.booted){v.innerHTML='<div class=c>Starting…</div>';return}
+ if(!S.in){const a=localStorage.addr||'192.168.1.1',u=localStorage.usr||'';
+  v.innerHTML='<div class=c><label>Router address</label><input id=ip value="'+esc(a)+'">'
+   +'<label>Username</label><input id=us value="'+esc(u)+'" autocapitalize=off>'
+   +'<label>Password</label><input id=pw type=password>'
+   +'<div class=sw><input id=rem type=checkbox '+(S.remember?'checked':'')+'><label style="margin:0">Stay signed in on this phone</label></div>'
+   +'<button id=go>Sign in</button>'
+   +'<div class="m" style="margin-top:10px">Your router password is only stored on this phone if "Stay signed in" is on, and only inside this app\u2019s own storage.</div>'
+   +(S.err?('<div class="m bad" style="margin-top:8px">'+esc(S.err)+'</div>'):'');
+  $('#go').onclick=function(){A.signin()};return}
+
+ const w=S.wifi,h=JSON.parse(localStorage.wifiHist||'[]'),pw=function(p){return S.show?esc(p):'\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022'};
+ let b='<div class=t>'+[['dev','Devices'],['wifi','Wi-Fi'],['sv','Saved'],['set','Settings']].map(function(x){return '<button class="'+(S.tab==x[0]?'':'g')+'" data-act=tab data-k='+x[0]+'>'+x[1]+'</button>'}).join('')+'</div>';
+ if(S.busy)b+='<div class="c msg">'+esc(S.busy)+'</div>';
+ if(S.msg)b+='<div class="c msg '+(S.msgBad?'bad':'')+'">'+esc(S.msg)+'</div>';
+
+ if(S.tab=='dev'){
+  const ri=S.rulesInfo||{r:[]};
+  const bl=new Set(ri.r.filter(function(x){return x.on}).map(function(x){return x.mac}));
+  const kn=new Set(S.dev.map(function(d){return d.mac.toLowerCase()}));
+  b+=S.dev.map(function(d){const k=bl.has(d.mac.toLowerCase());
+   return '<div class=c><div class=r><b>'+esc(d.name||'Unknown device')+'</b><span class="b '+(d.wifi?'on':'')+'">'+(d.wifi?'On Wi-Fi':'Offline / wired')+'</span></div>'
+    +'<div class=m>'+esc(d.ip)+' \u00b7 '+esc(d.mac)+'</div>'
+    +'<button class="'+(k?'bad':'')+'" data-act=blk data-on='+(k?1:0)+' data-mac="'+esc(d.mac)+'">'+(k?'Unblock':'Block')+'</button></div>'}).join('');
+  b+=ri.r.filter(function(x){return x.on&&!kn.has(x.mac)}).map(function(x){return '<div class=c><div class=r><span>'+esc(x.mac)+'</span><span class="b warn">Blocked</span></div><button data-act=blk data-on=1 data-mac="'+esc(x.mac)+'">Unblock</button></div>'}).join('');
+  b+='<div class="c m"><b>Not available on this router</b><br>It has no page for a per-device speed limit or per-device data usage, so this app cannot add either from outside. See Settings for a way to get both with extra hardware.</div>';
+ }else if(S.tab=='wifi'){
+  b+='<div class=c><h2>Router Wi-Fi speed</h2><div class=m>Changes speed for every device at once. Separate from the name and password below.</div>'
+   +'<div class=speedrow>'+LEVELS.map(function(x){return '<button class="'+(w.mode===x[0]?'cur':'g')+'" data-act=speed data-m="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'
+   +'<div class=m style="margin-top:8px">Current: '+esc(MODE[w.mode]||w.mode||'unknown')+'</div></div>'
+   +'<div class=c><div class=r><span>Name</span><b>'+esc(w.name)+'</b></div><div class=r><span>Name hidden</span><b>'+(w.hidden?'Yes':'No')+'</b></div>'
+   +'<div class=r><span>Security</span><b>'+esc(w.sec)+'</b></div><div class=r><span>Channel</span><b>'+esc(w.channel)+'</b></div>'
+   +'<div class=r><span>Password</span><b>'+pw(w.pass)+'</b></div>'
+   +'<button data-act=show>'+(S.show?'Hide':'Reveal')+'</button><button class=g data-act=cp data-p="'+esc(w.pass)+'">Copy password</button></div>'
+   +'<div class=c><h2>Change name or password</h2><label>New name</label><input id=nn value="'+esc(w.name)+'">'
+   +'<label>New password (leave empty to keep)</label><input id=np>'
+   +'<div class=sw><input id=nh type=checkbox '+(w.hidden?'checked':'')+'><label style="margin:0">Hide the Wi-Fi name</label></div>'
+   +'<button data-act=apply>Review and apply</button></div>';
+ }else if(S.tab=='sv'){
+  b+='<div class=c><b>Saved on this phone</b>'+(h.length?h.map(function(x){return '<div class=r style="margin-top:10px"><div><div>'+esc(x.name)+'</div><div class=m>'+esc(x.t)+' \u00b7 '+pw(x.pass)+'</div></div><button class=g data-act=cp data-p="'+esc(x.pass)+'">Copy</button></div>'}).join(''):'<div class=m>Nothing yet.</div>')
+   +'<button data-act=show>'+(S.show?'Hide':'Reveal')+' passwords</button></div>';
+ }else{
+  b+='<div class=c><h2>Sign-in</h2><div class=sw><span style="flex:1">Stay signed in on this phone</span>'
+   +'<input id=remtg type=checkbox '+(S.remember?'checked':'')+'></div>'
+   +'<div class=m>When on, your router username and password are kept in this app\u2019s own private storage so you don\u2019t have to type them every time. Turn it off and sign in again to remove them.</div>'
+   +'<button class=g data-act=forget>Forget this router</button></div>'
+   +'<div class="c m"><b>What this router can\u2019t do</b><br>'
+   +'No per-device speed limit and no per-device usage counter exist in this firmware\u2019s menus, so no app can add them. The only way to get both is to put a small device that supports it, such as a Raspberry Pi or a router running OpenWrt, between this router and your devices, so your traffic passes through it. Ask me if you want help choosing and setting one up.</div>'
+   +'<div class=c><h2>Diagnostics</h2><div class=m>The last '+S.diag.length+' requests this app sent, for troubleshooting if something fails silently.</div>'
+   +'<button class=g data-act=copylog>Copy log</button><button class=g data-act=clearlog>Clear log</button>'
+   +'<pre>'+(S.diag.length?esc(S.diag.map(function(d){return d.t+' '+(d.ok?'OK ':'FAIL')+' '+d.method+' '+d.path+' -> '+d.status+'\n  '+d.note}).join('\n')):'Nothing logged yet.')+'</pre></div>';
+ }
+ b+='<button class=g data-act=rf>Refresh</button><button class=g data-act=so>Sign out</button>';
+ v.innerHTML=b;
+ if($('#remtg'))$('#remtg').onchange=function(e){localStorage.remember=e.target.checked?'1':'0';S.remember=e.target.checked;
+  if(!e.target.checked)plugin().clearCredentials({url:base}).catch(function(){});};
+ v.onclick=async function(e){const a=e.target.dataset&&e.target.dataset.act;if(!a||!A[a])return;await A[a](e.target);view()};
+}
+boot();
 </script></body></html>

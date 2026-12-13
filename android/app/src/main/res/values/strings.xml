@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Router Control</string>
+    <string name="title_activity_main">Router Control</string>
+    <string name="package_name">com.routercontrol.app</string>
+    <string name="custom_url_scheme">com.routercontrol.app</string>
+</resources>
